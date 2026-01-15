@@ -1,23 +1,27 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Depends
 from typing import List
-from db.posts import posts 
-from schemas.posts import Post
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+
+from db.engine import get_db
+from models.posts import PostDB
+from schemas.posts import PostResponse
 
 router = APIRouter(
-    prefix='/api',
-    tags=['blog posts']
+   prefix='/api/posts',
+   tags=['blog posts']
 )
 
-# -----------------------------
-# 路由：帶 response_model，強制輸出型態/結構
-# -----------------------------
-@router.get("/posts", response_model=List[Post])
-def list_posts():
-    return [Post.model_validate(p) for p in posts]
+@router.get("", response_model=List[PostResponse])
+def list_posts(db: Session = Depends(get_db)):
+    stmt = select(PostDB).order_by(PostDB.id.asc())
+    rows = db.scalars(stmt).all()
+    return rows
 
-@router.get("/posts/{slug}", response_model=Post)
-def get_post(slug: str):
-    for post in posts:
-        if post["slug"] == slug:
-            return Post.model_validate(post)
-    return {"error": "Post not found"}
+@router.get("/{slug}", response_model=PostResponse)
+def get_post_by_slug(slug: str, db: Session = Depends(get_db)):
+    stmt = select(PostDB).where(PostDB.slug == slug)
+    post = db.scalar(stmt)
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+    return post
